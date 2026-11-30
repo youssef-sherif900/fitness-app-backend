@@ -3,6 +3,7 @@
 namespace App\Http\Errors;
 
 use App\Exceptions\GuardrailViolation;
+use App\Support\ApiException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -30,6 +31,7 @@ class ApiErrors
             $mapped = match (true) {
                 $e instanceof ValidationException => [422, 'validation_failed', 'The given data was invalid.', $e->errors()],
                 $e instanceof GuardrailViolation => [422, $e->errorCode, $e->getMessage(), $e->context],
+                $e instanceof ApiException => [$e->status, $e->errorCode, $e->getMessage(), $e->details ?: null],
                 $e instanceof AuthenticationException => [401, 'unauthenticated', 'Unauthenticated.', null],
                 $e instanceof AuthorizationException,
                 $e instanceof AccessDeniedHttpException => [403, 'forbidden', 'This action is not allowed.', null],

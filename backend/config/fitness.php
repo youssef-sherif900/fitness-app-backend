@@ -56,4 +56,10 @@ return [
         'video_max_seconds' => (int) env('MEDIA_VIDEO_MAX_SECONDS', 60),
         'video_max_mb' => (int) env('MEDIA_VIDEO_MAX_MB', 50),
     ],
+
+    'coaching' => [
+        // What a client can share with a trainer (COACH-1). The client may grant any subset of what the invite asks for.
+        'scopes' => ['nutrition', 'workouts', 'body', 'photos', 'plan_editing'],
+        'invite_ttl_days' => (int) env('FITNESS_INVITE_TTL_DAYS', 7),
+    ],
 ];

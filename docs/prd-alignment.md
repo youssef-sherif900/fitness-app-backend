@@ -69,11 +69,11 @@ app with a broken training runtime, not the coaching product the PRD describes.
 | ID | Pri | Status | Evidence / gap |
 |---|---|---|---|
 | CHK-1 Weekly check-in job; trainer approve/override | P0 | **Partial** | Scheduler dispatches hourly per user timezone; job logic is written. Blocked by the `checkins` schema mismatch. **No read/approve/override API**, so a stored proposal can never be accepted |
-| COACH-1 Invite code/link, scoped consent, pause/revoke | P0 | **Schema only** | `trainer_clients` + `access_audit` tables. Only `GET /trainer/clients` exists |
+| COACH-1 Invite code/link, scoped consent, pause/revoke | P0 | **Done** | `/trainer/invites`, `/invites/{code}` (preview/accept/decline), `/me/trainers` (scopes, pause/resume/revoke). Invites expire after 7 days; one coach per client |
 | COACH-2 Roster, client overview, alerts | P0 | **Partial** | `GET /trainer/clients` lists links (status + scopes). No client overview, no alerts/inactivity detection |
 | COACH-3 Trainer assigns programs/targets; targets protected | P0 | **Partial** | The "auto adjustment must not overwrite trainer targets" guard **is** implemented (`TargetService::isTrainerManaged`, adaptive proposals stored pending). Assigning to a client is blocked: `TrainerAccess::canAssignTo()` always returns `false`. No target-override API |
 | COACH-4 Comments + reusable templates | P0 | **Missing** | No comment model or routes (program templates exist but are not coach-comment templates) |
-| COACH-5 Trainer access audit log viewable by client | P0 | **Schema only** | `access_audit` table; nothing writes or reads it |
+| COACH-5 Trainer access audit log viewable by client | P0 | **Partial** | Link changes (`link.*`) are written to `access_audit`; trainer data reads are not logged yet and there is no read endpoint |
 
 ### Chat, media, sync, billing, push
 
@@ -112,7 +112,6 @@ app with a broken training runtime, not the coaching product the PRD describes.
 | `pr_events.achieved_at` vs `occurred_at` | WKT-2 | [§9.6](workout-system.md#96-pr_events-column-mismatch-breaks-workout-completion) |
 | `ProgressionChange` payload does not match the table | TRN-2 | [§9.5](workout-system.md#95-progression-applyhistory-cannot-persist) |
 | `checkins` schema does not match `RunWeeklyCheckin` | NUT-1, CHK-1 | [nutrition-system.md §4](nutrition-system.md#4-adaptive-weekly-adjustment-nut1) |
-| `ApiException` is not mapped, so 400/409/422 domain errors render as 500 | WKT-1, TRN-2, COACH-3 | [api-endpoints.md §1](api-endpoints.md#1-response-envelopes) |
 | Pest missing from the image | G5 | [workout-system.md §9.8](workout-system.md#98-the-test-suite-cannot-start) |
 
 ## 4. PRD statements that no longer match the product
