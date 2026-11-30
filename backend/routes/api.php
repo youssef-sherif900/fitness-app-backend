@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\AttachmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BodyController;
+use App\Http\Controllers\Api\CoachInviteController;
+use App\Http\Controllers\Api\CoachLinkController;
 use App\Http\Controllers\Api\FoodController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\LogController;
@@ -80,6 +82,21 @@ Route::prefix('v1')->group(function () {
 
         // Trainer clients
         Route::get('trainer/clients', [TrainerClientController::class, 'index']);
+
+        // Coaching invites and links (COACH-1). Code lookups use the stricter auth limit to slow code guessing.
+        Route::get('trainer/invites', [CoachInviteController::class, 'index']);
+        Route::post('trainer/invites', [CoachInviteController::class, 'store']);
+        Route::delete('trainer/invites/{invite}', [CoachInviteController::class, 'destroy']);
+        Route::middleware('throttle:auth')->group(function () {
+            Route::get('invites/{code}', [CoachInviteController::class, 'show']);
+            Route::post('invites/{code}/accept', [CoachInviteController::class, 'accept']);
+            Route::post('invites/{code}/decline', [CoachInviteController::class, 'decline']);
+        });
+        Route::get('me/trainers', [CoachLinkController::class, 'index']);
+        Route::patch('me/trainers/{link}', [CoachLinkController::class, 'update']);
+        Route::post('me/trainers/{link}/pause', [CoachLinkController::class, 'pause']);
+        Route::post('me/trainers/{link}/resume', [CoachLinkController::class, 'resume']);
+        Route::post('me/trainers/{link}/revoke', [CoachLinkController::class, 'revoke']);
 
 
         // Exercises

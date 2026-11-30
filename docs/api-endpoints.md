@@ -37,14 +37,8 @@ Codes currently produced: `validation_failed` (422), `unauthenticated` (401),
 HTTP exceptions), `target_below_minimum` / `weekly_loss_rate_too_high` (422, from
 `GuardrailViolation`).
 
-> **Defect (verified):** `App\Support\ApiException` is thrown by program, workout
-> and set code with codes such as `INVALID_STATE`, `VERSION_CONFLICT`,
-> `IDEMPOTENCY_CONFLICT`, `NOT_ELIGIBLE` and statuses 400/409/422, but
-> `ApiErrors::register()` has no `instanceof ApiException` branch. Because it
-> extends `RuntimeException` rather than `HttpExceptionInterface`, those errors are
-> rendered by Laravel's generic handler as **500** with a stack trace in debug mode.
-> The documented statuses in this page describe the intent; add the mapping before
-> relying on them.
+`App\Support\ApiException` renders with its own status and code (e.g. `INVALID_STATE`,
+`VERSION_CONFLICT`, `IDEMPOTENCY_CONFLICT`, `NOT_ELIGIBLE`, `INVITE_UNAVAILABLE`), in the same envelope.
 
 ## 2. Health
 
@@ -213,8 +207,19 @@ Idempotent when the `Idempotency-Key` header is repeated within 24 h. Limits: im
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/trainer/clients` | links where the caller is the trainer: client, status, scopes |
+| GET | `/trainer/invites` | the trainer's open (pending, unexpired) invites |
+| POST | `/trainer/invites` | `scopes?` (default all); returns `code` (8 chars), `link` (`fitness://invite/<code>`), `expires_at` (7 days, `FITNESS_INVITE_TTL_DAYS`). Non-trainers: 403 `NOT_A_TRAINER` |
+| DELETE | `/trainer/invites/{id}` | cancel an unused invite (204) |
+| GET | `/invites/{code}` | preview: trainer name, requested scopes, expiry. Case-insensitive. Expired/used/unknown: 410 `INVITE_UNAVAILABLE` |
+| POST | `/invites/{code}/accept` | `scopes?` (granted = requested ∩ given; default all requested). Creates the conversation. 409 `ALREADY_COACHED` (one active/paused coach per client), 422 `CANNOT_COACH_SELF` |
+| POST | `/invites/{code}/decline` | 204 |
+| GET | `/me/trainers` | the client's active/paused links: trainer, scopes, status, `conversation_id` |
+| PATCH | `/me/trainers/{id}` | `scopes` (present, may be empty) |
+| POST | `/me/trainers/{id}/pause` \| `resume` \| `revoke` | client only; wrong state: 409 `INVALID_STATE`. Revoke is final |
 
-No invite/accept/revoke endpoints, no roster detail, no chat.
+The `/invites/{code}*` routes use the `auth` rate limit (10/min per IP). Every accept, pause,
+resume, scope change and revoke writes an `access_audit` row (`link.*`, resource
+`trainer_link:<id>`). No roster detail and no chat routes yet.
 
 ## 12. Exercises
 
@@ -351,7 +356,6 @@ The root `api-routes.md` is an older Postman export. Treat it as historical:
 
 1. Add the route inside the `v1` + `auth:sanctum` group in `routes/api.php`.
 2. Return `ApiResponse::one`/`ApiResponse::page` so clients keep one envelope.
-3. Throw `ApiException` **only after** it is mapped in `ApiErrors` (see §1) — or use
-   `abort()`/`ValidationException` today.
+3. Throw `ApiException` for domain errors (it renders with its own status and code, see §1).
 4. Add a feature test with the JSON envelope asserted.
 5. Update this page and `docs/CHANGELOG.md` in the same MR.
