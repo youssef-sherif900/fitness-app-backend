@@ -248,6 +248,13 @@ values.
 - `backend/tests/Feature/VoiceCoachServicesTest.php` — deterministic 100/100 adherence
   fixture, context payload contents/size, prompt persona/dialect/roast/voice mapping.
 
+### Postman collection
+
+[`postman/voice-coach.postman_collection.json`](postman/voice-coach.postman_collection.json)
+covers the preferences, call-now, session and history endpoints plus the main error
+paths. Import it into Postman, set the `baseUrl` and `token` collection variables, then
+run the folders in order; `callId` is saved automatically by **Call me now**.
+
 ## 9. Out of scope (later phases)
 
 - Push notifications and scheduled calls (phase 2).
