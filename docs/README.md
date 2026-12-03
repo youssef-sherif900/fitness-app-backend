@@ -9,13 +9,14 @@ implementation intentionally deviates from the PRD, and which parts are still mi
 | Repository | `fitness-app-backend` (this repo) |
 | API root | `http://localhost:8080/api/v1` |
 | App code | `backend/` (Laravel project) |
-| Docs last verified | 2026-11-20, against `main` @ `e285be0` |
-| Scope of this handbook | Nutrition, body metrics, training, workouts, cross-cutting API rules |
+| Docs last verified | 2026-12-03, against `main` @ `fd7e179` |
+| Scope of this handbook | Nutrition, body metrics, training, workouts, voice coach, cross-cutting API rules |
 | PRD | `Fitness App Backend PRD.txt` v1.0 (see [prd-alignment.md](prd-alignment.md)) |
 
 > **Source of truth.** When this handbook and the code disagree, the code wins. The
 > authoritative files are `backend/routes/api.php`, `backend/database/migrations/`,
-> `backend/config/fitness.php`, `backend/config/training.php`, and `backend/tests/`.
+> `backend/config/fitness.php`, `backend/config/training.php`,
+> `backend/config/voice_coach.php`, and `backend/tests/`.
 > `api-routes.md` in the project root is an older Postman-derived reference and does
 > **not** match the implementation (see [api-endpoints.md](api-endpoints.md#differences-from-the-old-api-routesmd)).
 
@@ -29,9 +30,10 @@ A Laravel JSON API for a calorie-deficit fitness app:
 - **Training** — exercise catalog, versioned programs, publishing and assignment,
   workout sessions with sets, personal records, weekly volume, progression previews,
   next-set suggestions.
-- **Coaching / chat / media / billing** — the database schema and some scaffolding
-  exist, but almost none of it is exposed over the API yet. Treat these as planned,
-  not shipped.
+- **Coaching** — trainer invites/links are implemented, and voice-coach phase 1 adds
+  preferences, an adherence/context builder and on-demand ElevenLabs call sessions.
+  Chat, media processing, push, subscriptions and later voice-coach phases are still
+  planned, not shipped.
 
 ## 2. Stack and runtime
 
@@ -79,9 +81,11 @@ docker compose --profile test run --rm --build tests
 ```
 
 The suite covers the calorie math, trend/adaptive logic, food-log idempotency, profile
-guardrails, saved meals, auth, body weight and one workout-set replay case. It does
-**not** yet cover programs, publishing, assignments, workout completion, PRs or
-progression — the areas with the most runtime risk.
+guardrails, saved meals, auth, body weight, coach invites and one workout-set replay
+case. Voice-coach coverage includes preferences/consent, call reuse and rate limiting,
+ownership, the session response shape, adherence scoring and the context/prompt
+payloads. It does **not** yet cover programs, publishing, assignments, workout
+completion, PRs or progression — the areas with the most runtime risk.
 
 ## 4. Repository layout
 
@@ -95,13 +99,14 @@ fitness-backend/
 │   │   ├── Services/
 │   │   │   ├── Nutrition/           target math, trend, adaptive, summaries
 │   │   │   ├── Training/            programs, sets, records, progression
+│   │   │   ├── Coach/               adherence, context, prompt, ElevenLabs
 │   │   │   ├── Auth/                Apple/Google token verification
 │   │   │   └── Storage/             signed uploads
 │   │   └── Support/                 ApiResponse, ApiException, errors
-│   ├── config/                 fitness.php, training.php
+│   ├── config/                 fitness.php, training.php, voice_coach.php
 │   ├── database/               migrations + seeders
 │   ├── routes/                 api.php, console.php, channels.php
-│   └── tests/                  Pest feature + unit tests
+│   └── tests/                  PHPUnit feature + unit tests
 ├── docker/                     PHP, Nginx, worker images
 ├── docker-compose.yml
 └── docs/                       this handbook
@@ -113,6 +118,7 @@ fitness-backend/
 |---|---|
 | [nutrition-system.md](nutrition-system.md) | Anything about calories, macros, foods, logs, weights, targets, adaptive changes |
 | [workout-system.md](workout-system.md) | Programs, exercises, sessions, sets, PRs, progression, suggestions |
+| [voice-coach.md](voice-coach.md) | Coach preferences, adherence/context, prompts and ElevenLabs sessions |
 | [api-endpoints.md](api-endpoints.md) | The real endpoint list, payload rules, error/pagination conventions |
 | [prd-alignment.md](prd-alignment.md) | What the PRD asks for vs what exists, with requirement IDs |
 | [prd-addendum-v1.1.md](prd-addendum-v1.1.md) | Text to fold into the next PRD revision |
@@ -134,11 +140,12 @@ fitness-backend/
   200 instead of duplicating.
 - **Time** — food logs derive `logged_on` from `logged_at` in the user's timezone
   (`users.timezone`, default UTC). Clients should send `logged_at` with an offset.
-- **Configuration over constants** — nutrition and training limits live in
-  `config/fitness.php` and `config/training.php`, most overridable through env.
+- **Configuration over constants** — nutrition, training and voice-coach limits live
+  in `config/fitness.php`, `config/training.php` and `config/voice_coach.php`, most
+  overridable through env.
 - **Dates** — `Y-m-d` for calendar fields, ISO-8601 for timestamps.
 
-## 7. Current status (2026-11-20)
+## 7. Current status (2026-12-03)
 
 | Area | State |
 |---|---|
@@ -149,6 +156,9 @@ fitness-backend/
 | Personal records & weekly volume | Implemented; PR event insert uses the wrong column |
 | Progression preview/apply | Preview logic exists; controller and persistence do not run (namespace + schema bugs) |
 | Trainer roster | Read-only list of linked clients (`GET /trainer/clients`) |
+| Trainer invites / links | Implemented (`/trainer/invites`, `/invites/{code}`, `/me/trainers`) |
+| Voice coach phase 1 | Implemented: preferences, on-demand calls, adherence/context, ElevenLabs session |
+| Voice coach phases 2–5 | Not implemented: scheduling/push, post-call memory, safety policy, quotas |
 | Trainer plan editing / assignment | Blocked: `TrainerAccess` always returns `false` |
 | Chat, media pipeline, push, subscriptions, batch sync | Schema only; no routes |
 | Measurements, progress photos, meal plans | Schema / not implemented |
@@ -164,5 +174,6 @@ Fixing them is tracked separately from this documentation change.
    line to [CHANGELOG.md](CHANGELOG.md).
 3. Any change to formulas, guardrails, payloads or table columns must also update
    [prd-alignment.md](prd-alignment.md) when it changes a PRD requirement.
-4. Add a feature test for every new endpoint and every bug fix. Prefer Pest style
-   (`tests/Feature/*.php`) and assert the JSON envelope, not only status codes.
+4. Add a feature test for every new endpoint and every bug fix. Use the PHPUnit
+   classes in `tests/Feature/*.php` and assert the JSON envelope, not only status
+   codes.

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BodyController;
 use App\Http\Controllers\Api\CoachInviteController;
 use App\Http\Controllers\Api\CoachLinkController;
+use App\Http\Controllers\Api\CoachPreferenceController;
 use App\Http\Controllers\Api\FoodController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\LogController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Api\WorkoutController;
 use App\Http\Controllers\Api\WorkoutSetController;
 use App\Http\Controllers\Api\ProgressController;
 use App\Http\Controllers\Api\TrainerClientController;
+use App\Http\Controllers\Api\VoiceCallController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -98,6 +100,13 @@ Route::prefix('v1')->group(function () {
         Route::post('me/trainers/{link}/resume', [CoachLinkController::class, 'resume']);
         Route::post('me/trainers/{link}/revoke', [CoachLinkController::class, 'revoke']);
 
+        // Voice coach (VOICE-COACH-1). Keep the static `/voice-calls/now` route before
+        // `/voice-calls/{id}` so "now" is never treated as a call id.
+        Route::get('coach/preferences', [CoachPreferenceController::class, 'show']);
+        Route::put('coach/preferences', [CoachPreferenceController::class, 'update']);
+        Route::get('voice-calls', [VoiceCallController::class, 'index']);
+        Route::post('voice-calls/now', [VoiceCallController::class, 'storeNow'])->middleware('throttle:voice-calls');
+        Route::post('voice-calls/{id}/session', [VoiceCallController::class, 'session']);
 
         // Exercises
         Route::get('exercises', [ExerciseController::class, 'index']);

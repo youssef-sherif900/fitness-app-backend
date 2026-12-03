@@ -42,6 +42,7 @@ docker-compose.yml        all services (section 9)
 docker/                   php (app + media targets), nginx, seaweedfs s3.json, bucket-init
 backend/                  OVERLAY copied over a fresh Laravel skeleton at image build time
   app/Services/Nutrition  TargetCalculator, TrendService, AdaptiveTargetService, TargetService, DaySummaryService
+  app/Services/Coach      AdherenceCalculator, CoachContextBuilder, PromptComposer, ElevenLabsClient
   app/Http/Controllers/Api
   app/Jobs                RunWeeklyCheckin, PurgeExpiredData
   database/migrations     full schema for every table in the PRD
@@ -52,9 +53,9 @@ The Dockerfile runs `composer create-project laravel/laravel`, installs packages
 
 ## Status against the PRD
 
-Done: AUTH-1..4 (social sign-in untested against real providers), PROF-1..3, FOOD-1..2, LOG-1..3, BODY-1, NUT-1 (service + weekly job), CHK-1 (job; approval endpoints pending), PRIV-1, health, rate limits, error shape, OpenAPI, schema for all tables, MEDIA-1 first half (signed upload URLs), private channel authorization for chat.
+Done: AUTH-1..4 (social sign-in untested against real providers), PROF-1..3, FOOD-1..2, LOG-1..3, BODY-1, NUT-1 (service + weekly job), CHK-1 (job; approval endpoints pending), PRIV-1, health, rate limits, error shape, OpenAPI, schema for all tables, MEDIA-1 first half (signed upload URLs), private channel authorization for chat, COACH-1 invites/links, VOICE-COACH-1 phase 1 (preferences, adherence/context, on-demand ElevenLabs sessions).
 
-Not done yet (next phases): TRN/WKT (exercise, program, workout endpoints), COACH-1..5 endpoints and policies, CHAT message endpoints + push, FFmpeg ProcessMedia job, SYNC-1, SUB-1, NOTIF-1, FOOD-3, BODY-2, NUT-2, Horizon, Larastan/CI.
+Not done yet (next phases): TRN/WKT runtime fixes, VOICE-COACH phases 2–5 (scheduling/push, post-call memory, safety policy, quotas), CHAT message endpoints + push, FFmpeg ProcessMedia job, SYNC-1, SUB-1, NOTIF-1, FOOD-3, BODY-2, NUT-2, Horizon, Larastan/CI.
 
 ## Values to review before launch
 
