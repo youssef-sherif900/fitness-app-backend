@@ -10,6 +10,18 @@ Format: date · branch · change. Behaviour changes must also update
 
 ## Unreleased
 
+### Behaviour
+
+- **2026-12-03 · `feat/voice-coach-phase-1`** — Implemented VOICE-COACH-1 phase 1:
+  `coach_preferences` and `voice_calls` tables/models, `AdherenceCalculator`,
+  `CoachContextBuilder`, `PromptComposer`, `ElevenLabsClient`, `GET/PUT
+  /coach/preferences`, `GET /voice-calls`, `POST /voice-calls/now` (named
+  `voice-calls` daily limiter, live-call reuse) and `POST /voice-calls/{id}/session`
+  (ownership, status guard, signed URL + WebRTC token, prompt overrides). Roasting
+  requires explicit consent and is forced off when consent is revoked. Added
+  [voice-coach.md](voice-coach.md), endpoint/inventory updates, env placeholders and
+  feature/service tests.
+
 ### Documentation
 
 - **2026-11-20 · `docs/nutrition-training-systems`** — Added the engineering handbook:

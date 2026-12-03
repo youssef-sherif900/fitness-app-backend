@@ -4,6 +4,10 @@ namespace App\Providers;
 
 use App\Services\Auth\JwksSocialVerifier;
 use App\Services\Auth\SocialTokenVerifier;
+use App\Services\Coach\AdherenceCalculator;
+use App\Services\Coach\CoachContextBuilder;
+use App\Services\Coach\ElevenLabsClient;
+use App\Services\Coach\PromptComposer;
 use App\Services\Nutrition\AdaptiveTargetService;
 use App\Services\Nutrition\TargetCalculator;
 use App\Services\Nutrition\TrendService;
@@ -28,6 +32,20 @@ class AppServiceProvider extends ServiceProvider
             config('fitness.kcal_per_kg'),
         ));
         $this->app->bind(SocialTokenVerifier::class, JwksSocialVerifier::class);
+
+        // VOICE-COACH-1: keep config out of the services so they stay easy to unit test.
+        $this->app->singleton(AdherenceCalculator::class, fn () => new AdherenceCalculator(config('voice_coach.adherence', [])));
+        $this->app->singleton(CoachContextBuilder::class, fn ($app) => new CoachContextBuilder(
+            $app->make(AdherenceCalculator::class),
+            config('voice_coach.context', []),
+        ));
+        $this->app->singleton(PromptComposer::class, fn () => new PromptComposer(config('voice_coach', [])));
+        $this->app->singleton(ElevenLabsClient::class, fn () => new ElevenLabsClient(
+            config('voice_coach.api_key'),
+            config('voice_coach.agent_id'),
+            (string) config('voice_coach.api_base', 'https://api.elevenlabs.io'),
+            (int) config('voice_coach.signed_url_ttl_seconds', 900),
+        ));
     }
 
     public function boot(): void
@@ -35,6 +53,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn(Request $r) => Limit::perMinute(120)->by($r->user()?->id ?: $r->ip()));
         RateLimiter::for('auth', fn(Request $r) => Limit::perMinute(10)->by($r->ip()));
         RateLimiter::for('uploads', fn(Request $r) => Limit::perMinute(20)->by($r->user()?->id ?: $r->ip()));
+
+        // "Call me now" is expensive (agent minutes). Limit by user per day; the
+        // controller still reuses a live call so a double tap does not consume two.
+        RateLimiter::for('voice-calls', fn(Request $r) => Limit::perDay(
+            max(1, (int) config('voice_coach.call_rate_limit_per_day', 3)),
+        )->by($r->user()?->id ?: $r->ip()));
 
         // The mobile app handles this link (deep link / universal link).
         ResetPassword::createUrlUsing(fn($user, string $token) => rtrim(config('app.url'), '/')

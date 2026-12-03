@@ -330,14 +330,43 @@ Exercise history / helpers:
 Record types: `max_weight`, `max_reps`, `estimated_1rm` (Epley, 1–10 reps, weighted
 exercises only). Volume counts only non-warmup sets in completed workouts.
 
-## 18. Endpoint inventory
+## 18. Voice coach (VOICE-COACH-1)
 
-Counted from `routes/api.php`: **71 routes** under `/api/v1` — 7 public auth/health,
-64 authenticated. By area: auth 11, me/profile 4, nutrition targets 3, saved meals 5,
-foods 7, logs 6, weights 4, attachments 1, trainer 1, exercises 5, templates 2,
-programs 11, progression 3, workouts 14, progress 5.
+Phase 1: preferences, on-demand call creation, and the ElevenLabs session bootstrap.
+Scheduling/push, post-call memory, safety review and quotas are later phases. See
+[voice-coach.md](voice-coach.md) for the data model, adherence formula, context
+payload and prompt composition.
 
-## 19. Differences from the old `api-routes.md`
+| Method | Path | Body / query | Notes |
+|---|---|---|---|
+| GET | `/coach/preferences` | — | current settings, or documented defaults on first read |
+| PUT | `/coach/preferences` | `enabled?`, `persona?`, `dialect?`, `roast_intensity?`, `consent_roasting?`, `call_days?`, `call_time?`, `timezone?`, `voice_id?`, `off_limits_topics?` | `consent_roasting_at` is required before intensity > 0; revoking consent forces intensity 0 |
+| GET | `/voice-calls` | `per_page?` | cursor paginated; transcript and context snapshot are excluded |
+| POST | `/voice-calls/now` | — | `201` new scheduled call; `200` + `reused: true` for an existing live call; `throttle:voice-calls` |
+| POST | `/voice-calls/{id}/session` | — | ownership check; only `scheduled`/`ringing`; returns `signed_url`, `conversation_token`, `dynamic_variables`, `overrides`, `call_id`, `expires_at` |
+
+Preferences enum values:
+
+- `persona`: `drill_sergeant`, `sarcastic_friend`, `supportive` (default `supportive`).
+- `dialect`: `egyptian`, `gulf`, `msa` (default `egyptian`).
+- `roast_intensity`: `0..3` (default `0`); above `0` requires explicit consent.
+- `call_days`: ISO weekdays `1` (Mon) … `7` (Sun).
+- `call_time`: `HH:MM`; `timezone`: valid IANA timezone.
+
+Errors: `409 COACH_DISABLED`, `409 ROAST_CONSENT_REQUIRED`,
+`409 CALL_NOT_AVAILABLE`, `422 ROAST_CONSENT_REQUIRED`, `429 rate_limited`,
+`502 ELEVENLABS_UNAVAILABLE`, `503 VOICE_COACH_NOT_CONFIGURED`. The ElevenLabs API key
+is never returned. Full details in [voice-coach.md](voice-coach.md#7-errors).
+
+## 19. Endpoint inventory
+
+Counted from `routes/api.php`: **99 routes** under `/api/v1` — 7 public (health + 6
+auth), 92 authenticated (including the refresh-token endpoint). By area: health 1,
+auth 11, me/profile 4, nutrition targets 3, saved meals 5, foods 7, logs 6, weights 4,
+attachments 1, trainer roster 1, coach invites/links 11, voice coach 5, exercises 5,
+templates 2, programs 11, progression 3, workouts 14, progress 5.
+
+## 20. Differences from the old `api-routes.md`
 
 The root `api-routes.md` is an older Postman export. Treat it as historical:
 
@@ -351,8 +380,9 @@ The root `api-routes.md` is an older Postman export. Treat it as historical:
 | Batch `/sync` | not implemented; per-resource idempotency only |
 | Pagination by page number | cursor pagination |
 | `/measurements`, `/photos`, `/meal-plans`, `/chat`, `/notifications`, `/subscriptions` | not implemented (some schema only) |
+| No voice-coach routes | `/coach/preferences` and `/voice-calls*` (phase 1) |
 
-## 20. When adding an endpoint
+## 21. When adding an endpoint
 
 1. Add the route inside the `v1` + `auth:sanctum` group in `routes/api.php`.
 2. Return `ApiResponse::one`/`ApiResponse::page` so clients keep one envelope.
