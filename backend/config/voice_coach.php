@@ -11,6 +11,8 @@ return [
     // --- ElevenLabs credentials -------------------------------------------------
     'api_key' => env('ELEVENLABS_API_KEY'),
     'agent_id' => env('ELEVENLABS_AGENT_ID'),
+    // Reserved for phase 3 webhook verification. Phase 0 only requires the key/id.
+    'webhook_secret' => env('ELEVENLABS_WEBHOOK_SECRET'),
     'api_base' => env('ELEVENLABS_API_BASE', 'https://api.elevenlabs.io'),
 
     // Signed URLs are short-lived. The session response returns this expiry so the
