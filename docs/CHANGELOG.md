@@ -12,6 +12,11 @@ Format: date · branch · change. Behaviour changes must also update
 
 ### Behaviour
 
+- **2026-12-04 · `feat/voice-coach-phase-0`** — Added the VOICE-COACH-0 spike endpoint
+  `POST /voice-calls/spike-session` (authenticated, returns `signed_url` + `expires_at`
+  without creating a call), `ELEVENLABS_WEBHOOK_SECRET` config/env placeholder, and
+  feature coverage for success, unauthenticated, upstream-error and not-configured
+  cases. The route is temporary and superseded by `POST /voice-calls/{id}/session`.
 - **2026-12-03 · `feat/voice-coach-phase-1`** — Implemented VOICE-COACH-1 phase 1:
   `coach_preferences` and `voice_calls` tables/models, `AdherenceCalculator`,
   `CoachContextBuilder`, `PromptComposer`, `ElevenLabsClient`, `GET/PUT

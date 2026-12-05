@@ -106,6 +106,8 @@ Route::prefix('v1')->group(function () {
         Route::put('coach/preferences', [CoachPreferenceController::class, 'update']);
         Route::get('voice-calls', [VoiceCallController::class, 'index']);
         Route::post('voice-calls/now', [VoiceCallController::class, 'storeNow'])->middleware('throttle:voice-calls');
+        // VOICE-COACH-0 spike: throwaway route replaced by `{id}/session` in phase 1.
+        Route::post('voice-calls/spike-session', [VoiceCallController::class, 'spikeSession']);
         Route::post('voice-calls/{id}/session', [VoiceCallController::class, 'session']);
 
         // Exercises

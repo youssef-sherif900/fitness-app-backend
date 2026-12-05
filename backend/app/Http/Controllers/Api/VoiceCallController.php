@@ -32,6 +32,17 @@ class VoiceCallController extends Controller
         private ElevenLabsClient $elevenLabs,
     ) {}
 
+    /**
+     * VOICE-COACH-0 spike: mint a signed URL without creating a call.
+     *
+     * Temporary endpoint used to prove the app can open the private agent. Phase 1
+     * replaces it with `POST /voice-calls/{id}/session`; remove it after the spike.
+     */
+    public function spikeSession(): JsonResponse
+    {
+        return ApiResponse::one($this->elevenLabs->signedUrl());
+    }
+
     /** Cursor-paginated history. Transcripts are deliberately excluded from the list. */
     public function index(Request $request): JsonResponse
     {

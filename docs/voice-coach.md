@@ -55,7 +55,12 @@ All routes are inside the authenticated `auth:sanctum` + `ability:access` +
 | PUT | `/coach/preferences` | any subset below | updated settings |
 | GET | `/voice-calls` | `per_page?` (1–100) | cursor-paginated history; **no transcript/context** |
 | POST | `/voice-calls/now` | — | `201` new scheduled call, or `200` the existing live call |
+| POST | `/voice-calls/spike-session` | — | **Phase 0 spike only**: `{signed_url, expires_at}`; no call row; replaced by `{id}/session` |
 | POST | `/voice-calls/{id}/session` | — | `200` ElevenLabs credentials + prompt overrides |
+
+`POST /voice-calls/spike-session` exists only to prove the private Arabic agent can be
+opened from the app before phase 1 persists calls. It returns a short-lived signed URL
+without creating a `voice_calls` row and can be deleted once the spike is finished.
 
 ### Preferences body
 
@@ -213,6 +218,7 @@ dialects, guardrails, adherence weights and context limits. Environment override
 ```dotenv
 ELEVENLABS_API_KEY=
 ELEVENLABS_AGENT_ID=
+ELEVENLABS_WEBHOOK_SECRET=
 ELEVENLABS_API_BASE=https://api.elevenlabs.io
 ELEVENLABS_VOICE_ID=
 VOICE_COACH_SIGNED_URL_TTL=900

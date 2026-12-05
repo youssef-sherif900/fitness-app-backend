@@ -343,6 +343,7 @@ payload and prompt composition.
 | PUT | `/coach/preferences` | `enabled?`, `persona?`, `dialect?`, `roast_intensity?`, `consent_roasting?`, `call_days?`, `call_time?`, `timezone?`, `voice_id?`, `off_limits_topics?` | `consent_roasting_at` is required before intensity > 0; revoking consent forces intensity 0 |
 | GET | `/voice-calls` | `per_page?` | cursor paginated; transcript and context snapshot are excluded |
 | POST | `/voice-calls/now` | — | `201` new scheduled call; `200` + `reused: true` for an existing live call; `throttle:voice-calls` |
+| POST | `/voice-calls/spike-session` | — | phase 0 spike only; returns `signed_url`, `expires_at` without creating a call; replaced by `{id}/session` |
 | POST | `/voice-calls/{id}/session` | — | ownership check; only `scheduled`/`ringing`; returns `signed_url`, `conversation_token`, `dynamic_variables`, `overrides`, `call_id`, `expires_at` |
 
 Preferences enum values:
