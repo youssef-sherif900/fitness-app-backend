@@ -140,6 +140,26 @@ class VoiceCallController extends Controller
     }
 
     /**
+     * VOICE-COACH-2: the user rejected an incoming call. Ownership is part of the
+     * lookup, and only a call that is still actionable can be declined.
+     */
+    public function decline(Request $request, string $id): JsonResponse
+    {
+        $call = VoiceCall::where('user_id', $request->user()->id)->findOrFail($id);
+
+        if (! in_array($call->status, ['scheduled', 'ringing'], true)) {
+            throw new ApiException('CALL_NOT_AVAILABLE', 'This call can no longer be declined.', 409);
+        }
+
+        $call->forceFill([
+            'status' => 'declined',
+            'ended_at' => now(),
+        ])->save();
+
+        return ApiResponse::one($this->present($call));
+    }
+
+    /**
      * A call needs an enabled coach and, if roasting is on, explicit consent.
      * Re-checked at session time in case the user disabled the coach between
      * creating the call and opening the microphone.

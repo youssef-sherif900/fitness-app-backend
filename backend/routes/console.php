@@ -1,7 +1,9 @@
 <?php
 
+use App\Jobs\MarkMissedCalls;
 use App\Jobs\PurgeExpiredData;
 use App\Jobs\RunWeeklyCheckin;
+use App\Jobs\ScheduleVoiceCalls;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -19,3 +21,11 @@ Artisan::command('checkins:dispatch', function () {
 
 Schedule::command('checkins:dispatch')->hourly()->withoutOverlapping();
 Schedule::job(new PurgeExpiredData)->dailyAt('03:00')->onOneServer();
+
+// Every five minutes: queue calls whose local slot is due and close unanswered ones.
+Artisan::command('voice-calls:schedule', function () {
+    ScheduleVoiceCalls::dispatch();
+})->purpose('Queue voice coach calls whose local slot is due');
+
+Schedule::command('voice-calls:schedule')->everyFiveMinutes()->withoutOverlapping();
+Schedule::job(new MarkMissedCalls)->everyFiveMinutes()->withoutOverlapping()->onOneServer();

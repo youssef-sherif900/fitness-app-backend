@@ -12,6 +12,15 @@ Format: date · branch · change. Behaviour changes must also update
 
 ### Behaviour
 
+- **2026-12-05 · `feat/voice-coach-phase-2`** — Implemented VOICE-COACH-2 scheduled
+  calls and push delivery: `devices` token type/VoIP token/unique token index,
+  `voice_calls.slot_key`, `POST /devices`, `DELETE /devices/{id}`,
+  `POST /voice-calls/{id}/decline`, `ScheduleVoiceCalls` (five-minute scan, timezone/DST
+  slot matching, deterministic jitter, `withoutOverlapping()`), `CreateScheduledVoiceCall`
+  (context snapshot + minimal `coach_call` push), `MarkMissedCalls`, and `PushSender`
+  (FCM HTTP v1 via `firebase/php-jwt` plus Expo, quiet hours, invalid-token cleanup).
+  Updated [voice-coach.md](voice-coach.md), endpoint inventory, env placeholders and
+  feature tests.
 - **2026-12-04 · `feat/voice-coach-phase-0`** — Added the VOICE-COACH-0 spike endpoint
   `POST /voice-calls/spike-session` (authenticated, returns `signed_url` + `expires_at`
   without creating a call), `ELEVENLABS_WEBHOOK_SECRET` config/env placeholder, and

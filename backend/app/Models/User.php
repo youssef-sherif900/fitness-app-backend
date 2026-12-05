@@ -52,4 +52,7 @@ class User extends Authenticatable implements MustVerifyEmail
     public function coachPreference(): HasOne { return $this->hasOne(CoachPreference::class); }
 
     public function voiceCalls(): HasMany { return $this->hasMany(VoiceCall::class); }
+
+    // VOICE-COACH-2: push destinations (one row per install/token).
+    public function devices(): HasMany { return $this->hasMany(Device::class); }
 }

@@ -5,9 +5,11 @@ namespace App\Providers;
 use App\Services\Auth\JwksSocialVerifier;
 use App\Services\Auth\SocialTokenVerifier;
 use App\Services\Coach\AdherenceCalculator;
+use App\Services\Coach\CallSlotCalculator;
 use App\Services\Coach\CoachContextBuilder;
 use App\Services\Coach\ElevenLabsClient;
 use App\Services\Coach\PromptComposer;
+use App\Services\Coach\PushSender;
 use App\Services\Nutrition\AdaptiveTargetService;
 use App\Services\Nutrition\TargetCalculator;
 use App\Services\Nutrition\TrendService;
@@ -46,6 +48,11 @@ class AppServiceProvider extends ServiceProvider
             (string) config('voice_coach.api_base', 'https://api.elevenlabs.io'),
             (int) config('voice_coach.signed_url_ttl_seconds', 900),
         ));
+        $this->app->singleton(CallSlotCalculator::class, fn () => new CallSlotCalculator(
+            (int) config('voice_coach.schedule.jitter_seconds', 120),
+            (int) config('voice_coach.schedule.window_minutes', 10),
+        ));
+        $this->app->singleton(PushSender::class, fn () => new PushSender(config('voice_coach.push', [])));
     }
 
     public function boot(): void
