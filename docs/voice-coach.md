@@ -2,13 +2,19 @@
 
 Phase 1 lets a client configure an AI coach, press **Call me now**, and start a
 personalized ElevenLabs session built from their real profile, nutrition, training and
-body data. Push reminders, scheduled calls, post-call memory, safety review and quotas
-are later phases.
+body data. Phase 2 adds device registration, scheduled calls matched against the user's
+local `call_days`/`call_time`/`timezone`, and a push that opens the incoming-call screen.
+Post-call memory, safety review, quotas and native VoIP ringing (2b) are later phases.
 
-> Source of truth: `backend/routes/api.php`, `backend/config/voice_coach.php`,
-> `backend/app/Services/Coach/`, `backend/app/Http/Controllers/Api/CoachPreferenceController.php`,
-> `backend/app/Http/Controllers/Api/VoiceCallController.php` and
-> `backend/database/migrations/2026_12_03_000001_voice_coach.php`.
+> Source of truth: `backend/routes/api.php`, `backend/routes/console.php`,
+> `backend/config/voice_coach.php`, `backend/app/Services/Coach/`,
+> `backend/app/Jobs/ScheduleVoiceCalls.php`, `backend/app/Jobs/CreateScheduledVoiceCall.php`,
+> `backend/app/Jobs/MarkMissedCalls.php`,
+> `backend/app/Http/Controllers/Api/CoachPreferenceController.php`,
+> `backend/app/Http/Controllers/Api/DeviceController.php`,
+> `backend/app/Http/Controllers/Api/VoiceCallController.php` and the
+> `2026_12_03_000001_voice_coach.php` / `2026_12_05_000001_voice_coach_phase_2.php`
+> migrations.
 
 ## 1. Data model
 
@@ -40,9 +46,26 @@ preferences endpoint is therefore safe to call before the app has saved anything
 | `el_conversation_id` | nullable unique ElevenLabs conversation id |
 | `adherence_score`, `roast_level` | snapshot used for this call |
 | `context_snapshot` | exact compact payload sent to the agent (debugging) |
+| `slot_key` | nullable unique idempotency key for scheduled calls: `{user_id}:{local_date}:{HH:MM}` |
 | `summary`, `transcript`, `extracted`, `safety_flag` | phase 2/3 fields, already persisted |
 
-Indexes: `(user_id, scheduled_for)` and `(user_id, status)`.
+Indexes: `(user_id, scheduled_for)`, `(user_id, status)` and a unique `slot_key`.
+
+### `devices` (one row per install/push token)
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | uuid FK | cascade delete |
+| `push_token` | string, nullable | FCM/APNs/Expo token |
+| `token_type` | string, default `fcm` | `fcm`, `apns` or `expo` |
+| `voip_token` | text, nullable | reserved for phase 2b (native VoIP ringing) |
+| `platform` | string | `ios`, `android`, ... |
+| `reminders` | jsonb, nullable | app-owned preferences; phase 2 reads `quiet_hours` |
+
+Unique `(user_id, push_token)`: the app can register/refresh the same token repeatedly
+without creating duplicates. Quiet hours use the shape
+`{"quiet_hours": {"start": "22:00", "end": "07:00"}}` in the user's timezone and may
+cross midnight. Any other `reminders` keys are preserved.
 
 ## 2. Endpoints
 
@@ -53,10 +76,13 @@ All routes are inside the authenticated `auth:sanctum` + `ability:access` +
 |---|---|---|---|
 | GET | `/coach/preferences` | — | current settings or defaults |
 | PUT | `/coach/preferences` | any subset below | updated settings |
+| POST | `/devices` | `push_token`, `platform`, `token_type?`, `voip_token?`, `reminders?` | upsert by `(user, push_token)`; `201` new, `200` refresh |
+| DELETE | `/devices/{id}` | — | unregister; `404` if the device is not the caller's |
 | GET | `/voice-calls` | `per_page?` (1–100) | cursor-paginated history; **no transcript/context** |
 | POST | `/voice-calls/now` | — | `201` new scheduled call, or `200` the existing live call |
 | POST | `/voice-calls/spike-session` | — | **Phase 0 spike only**: `{signed_url, expires_at}`; no call row; replaced by `{id}/session` |
 | POST | `/voice-calls/{id}/session` | — | `200` ElevenLabs credentials + prompt overrides |
+| POST | `/voice-calls/{id}/decline` | — | owner only; `scheduled`/`ringing` become `declined` |
 
 `POST /voice-calls/spike-session` exists only to prove the private Arabic agent can be
 opened from the app before phase 1 persists calls. It returns a short-lived signed URL
@@ -147,6 +173,79 @@ Both credentials are returned because the React Native SDK uses WebRTC
 (`conversation_token`) while the WebSocket transport uses `signed_url`. The API key is
 never returned.
 
+### `POST /devices` and `DELETE /devices/{id}`
+
+The app registers after sign-in, refreshes on `addPushTokenListener`, and unregisters on
+sign-out. Registration is an upsert keyed by `(user_id, push_token)`:
+
+```json
+{
+  "push_token": "fcm-or-expo-token",
+  "platform": "ios",
+  "token_type": "fcm",
+  "voip_token": null,
+  "reminders": { "quiet_hours": { "start": "22:00", "end": "07:00" } }
+}
+```
+
+- `token_type` defaults to `fcm`. `fcm` and `apns` tokens are delivered through FCM
+  HTTP v1 in this phase (the app registers the FCM registration token on iOS); `expo`
+  uses Expo's push service. Direct APNs delivery and VoIP are phase 2b.
+- Omitting `reminders` (or `voip_token`) on a refresh preserves the stored value.
+- The response includes the device `id`, which `DELETE /devices/{id}` uses. A device
+  owned by another user is a `404`.
+- Tokens that FCM reports as `UNREGISTERED`/`NOT_FOUND` are deleted server-side, so the
+  app does not need to clean them up.
+
+### `POST /voice-calls/{id}/decline`
+
+Owner-only. `scheduled` and `ringing` calls become `declined` with `ended_at=now`;
+other statuses return `409 CALL_NOT_AVAILABLE`. The scheduler's missed-call sweep is
+independent, so a call the user never answers becomes `missed`.
+
+### Scheduled calls and push delivery
+
+`routes/console.php` runs `voice-calls:schedule` every five minutes
+(`withoutOverlapping()`). It queues `ScheduleVoiceCalls`, which scans enabled
+`coach_preferences` and checks each one with `CallSlotCalculator`:
+
+1. Convert `now()` to the preference timezone.
+2. Skip unless the local ISO weekday is in `call_days`.
+3. Build the slot at `call_time` on the local date and convert it to UTC.
+4. Apply a deterministic jitter derived from the slot key (default ±120 s) so users do
+   not all ring at once.
+5. Accept the slot only inside `schedule.window_minutes` (default 10) after its
+   jittered time.
+
+Each due slot queues `CreateScheduledVoiceCall` with the stable key
+`{user_id}:{local_date}:{HH:MM}`. `voice_calls.slot_key` is unique, so a scheduler
+rerun or an overlapping worker returns the existing call instead of creating a second
+one. The job builds the same compact context as phase 1 and sends the push.
+
+`MarkMissedCalls` runs every five minutes and moves calls that have been `ringing`
+longer than `schedule.missed_after_minutes` (default 15) to `missed`, setting
+`ended_at`. It also closes `scheduled` calls whose slot is older than the same timeout
+(push not answered / not delivered).
+
+Push payloads are intentionally minimal and contain **no health data**:
+
+```json
+{
+  "type": "coach_call",
+  "call_id": "uuid",
+  "caller_name": "Roast Coach",
+  "expires_at": "2026-12-06T05:45:00+00:00"
+}
+```
+
+`PushSender` sends `fcm`/`apns` tokens through FCM HTTP v1 and `expo` tokens through
+Expo's push service. FCM auth uses the existing `firebase/php-jwt` package with a
+service-account JSON (`FCM_CREDENTIALS` as a path or raw JSON) to mint an OAuth token;
+`kreait/laravel-firebase` is not required. Before sending, `Device::isQuietAt()` checks
+`reminders.quiet_hours` in the user's timezone and skips the device inside the window
+(windows may cross midnight). Quiet hours suppress the notification only; the call row
+still exists and becomes `missed` if unanswered.
+
 ## 3. Adherence score
 
 `App\Services\Coach\AdherenceCalculator` returns `0..100` plus a breakdown:
@@ -226,6 +325,15 @@ VOICE_COACH_CALLS_PER_DAY=3
 VOICE_COACH_ADHERENCE_DAYS=14
 VOICE_COACH_CONTEXT_DAYS=14
 VOICE_COACH_CONTEXT_FOOD_DAYS=7
+# Scheduled calls + push (phase 2)
+VOICE_COACH_SCHEDULE_WINDOW_MINUTES=10
+VOICE_COACH_SCHEDULE_JITTER_SECONDS=120
+VOICE_COACH_MISSED_AFTER_MINUTES=15
+VOICE_COACH_CALLER_NAME="Roast Coach"
+FCM_PROJECT_ID=
+FCM_CREDENTIALS=
+FCM_ACCESS_TOKEN=
+EXPO_PUSH_ENDPOINT=https://exp.host/--/api/v2/push/send
 ```
 
 Tone/copy changes only need a backend deploy; the mobile app only sends enum-like
@@ -253,10 +361,14 @@ values.
   transcript/context.
 - `backend/tests/Feature/VoiceCoachServicesTest.php` — deterministic 100/100 adherence
   fixture, context payload contents/size, prompt persona/dialect/roast/voice mapping.
+- `backend/tests/Feature/VoiceCoachPhase2Test.php` — device upsert/ownership, slot
+  matching across timezones and DST, scheduler due-slot filtering, idempotent reruns,
+  minimal push payload, invalid-token cleanup, quiet hours, missed transition and
+  decline authorization.
 
 ## 9. Out of scope (later phases)
 
-- Push notifications and scheduled calls (phase 2).
+- Native VoIP ringing (`voip_token` is stored but unused until phase 2b).
 - Post-call summary/transcript ingestion and memory (phase 3).
 - Safety policy review and `safety_flag` automation (phase 4).
 - Quotas/billing (phase 5).
