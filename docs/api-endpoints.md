@@ -330,21 +330,30 @@ Exercise history / helpers:
 Record types: `max_weight`, `max_reps`, `estimated_1rm` (Epley, 1–10 reps, weighted
 exercises only). Volume counts only non-warmup sets in completed workouts.
 
-## 18. Voice coach (VOICE-COACH-1)
+## 18. Voice coach (VOICE-COACH-1/2)
 
 Phase 1: preferences, on-demand call creation, and the ElevenLabs session bootstrap.
-Scheduling/push, post-call memory, safety review and quotas are later phases. See
-[voice-coach.md](voice-coach.md) for the data model, adherence formula, context
-payload and prompt composition.
+Phase 2: device registration, scheduled calls, push delivery, missed-call transition and
+decline. Post-call memory, safety review, quotas and native VoIP ringing (2b) are later
+phases. See [voice-coach.md](voice-coach.md) for the data model, adherence formula,
+context payload, slot matching and push rules.
 
 | Method | Path | Body / query | Notes |
 |---|---|---|---|
 | GET | `/coach/preferences` | — | current settings, or documented defaults on first read |
 | PUT | `/coach/preferences` | `enabled?`, `persona?`, `dialect?`, `roast_intensity?`, `consent_roasting?`, `call_days?`, `call_time?`, `timezone?`, `voice_id?`, `off_limits_topics?` | `consent_roasting_at` is required before intensity > 0; revoking consent forces intensity 0 |
+| POST | `/devices` | `push_token`, `platform`, `token_type?`, `voip_token?`, `reminders?` | upsert by `(user, push_token)`; `201` new / `200` refresh |
+| DELETE | `/devices/{id}` | — | unregister; `404` for another user's device |
 | GET | `/voice-calls` | `per_page?` | cursor paginated; transcript and context snapshot are excluded |
 | POST | `/voice-calls/now` | — | `201` new scheduled call; `200` + `reused: true` for an existing live call; `throttle:voice-calls` |
 | POST | `/voice-calls/spike-session` | — | phase 0 spike only; returns `signed_url`, `expires_at` without creating a call; replaced by `{id}/session` |
 | POST | `/voice-calls/{id}/session` | — | ownership check; only `scheduled`/`ringing`; returns `signed_url`, `conversation_token`, `dynamic_variables`, `overrides`, `call_id`, `expires_at` |
+| POST | `/voice-calls/{id}/decline` | — | ownership check; `scheduled`/`ringing` become `declined`; otherwise `409 CALL_NOT_AVAILABLE` |
+
+Scheduled calls are queued every five minutes from `routes/console.php`
+(`voice-calls:schedule`). The push data payload contains only `type`, `call_id`,
+`caller_name` and `expires_at` — never health or context data. Quiet hours come from
+`devices.reminders.quiet_hours` in the user's timezone.
 
 Preferences enum values:
 
@@ -361,10 +370,10 @@ is never returned. Full details in [voice-coach.md](voice-coach.md#7-errors).
 
 ## 19. Endpoint inventory
 
-Counted from `routes/api.php`: **99 routes** under `/api/v1` — 7 public (health + 6
-auth), 92 authenticated (including the refresh-token endpoint). By area: health 1,
+Counted from `routes/api.php`: **103 routes** under `/api/v1` — 7 public (health + 6
+auth), 96 authenticated (including the refresh-token endpoint). By area: health 1,
 auth 11, me/profile 4, nutrition targets 3, saved meals 5, foods 7, logs 6, weights 4,
-attachments 1, trainer roster 1, coach invites/links 11, voice coach 5, exercises 5,
+attachments 1, trainer roster 1, coach invites/links 11, voice coach 9, exercises 5,
 templates 2, programs 11, progression 3, workouts 14, progress 5.
 
 ## 20. Differences from the old `api-routes.md`
@@ -381,7 +390,7 @@ The root `api-routes.md` is an older Postman export. Treat it as historical:
 | Batch `/sync` | not implemented; per-resource idempotency only |
 | Pagination by page number | cursor pagination |
 | `/measurements`, `/photos`, `/meal-plans`, `/chat`, `/notifications`, `/subscriptions` | not implemented (some schema only) |
-| No voice-coach routes | `/coach/preferences` and `/voice-calls*` (phase 1) |
+| No voice-coach routes | `/coach/preferences`, `/devices*` and `/voice-calls*` (phases 1–2) |
 
 ## 21. When adding an endpoint
 

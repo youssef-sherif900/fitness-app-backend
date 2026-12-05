@@ -146,6 +146,28 @@ PROMPT,
         'max_last_call_items' => 5,
     ],
 
+    // --- Scheduled calls (phase 2) ----------------------------------------------
+    // The scheduler runs every five minutes. A slot is due inside this grace window;
+    // jitter is deterministic per user/local slot so calls do not all fire together.
+    'schedule' => [
+        'window_minutes' => (int) env('VOICE_COACH_SCHEDULE_WINDOW_MINUTES', 10),
+        'jitter_seconds' => (int) env('VOICE_COACH_SCHEDULE_JITTER_SECONDS', 120),
+        'missed_after_minutes' => (int) env('VOICE_COACH_MISSED_AFTER_MINUTES', 15),
+    ],
+
+    // --- Push delivery (phase 2) -------------------------------------------------
+    // FCM HTTP v1 uses a Firebase service-account JSON file (or raw JSON). Expo
+    // tokens are sent through Expo's push service. The caller name is generic on
+    // purpose: notification payloads never include health or context data.
+    'push' => [
+        'caller_name' => env('VOICE_COACH_CALLER_NAME', 'Roast Coach'),
+        'project_id' => env('FCM_PROJECT_ID'),
+        'credentials' => env('FCM_CREDENTIALS'),
+        // Optional local/test override; normally blank and derived from credentials.
+        'access_token' => env('FCM_ACCESS_TOKEN'),
+        'expo_endpoint' => env('EXPO_PUSH_ENDPOINT', 'https://exp.host/--/api/v2/push/send'),
+    ],
+
     // Default voice. A user can override it with `voice_id` in coach preferences.
     'tts' => [
         'voice_id' => env('ELEVENLABS_VOICE_ID'),

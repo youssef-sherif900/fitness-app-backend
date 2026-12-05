@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\BodyController;
 use App\Http\Controllers\Api\CoachInviteController;
 use App\Http\Controllers\Api\CoachLinkController;
 use App\Http\Controllers\Api\CoachPreferenceController;
+use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\FoodController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\LogController;
@@ -49,6 +50,10 @@ Route::prefix('v1')->group(function () {
         Route::put('me/profile', [MeController::class, 'updateProfile']);
         Route::get('me/export', [MeController::class, 'export']);
         Route::delete('me', [MeController::class, 'destroy']);
+
+        // VOICE-COACH-2: push destinations for scheduled calls.
+        Route::post('devices', [DeviceController::class, 'store']);
+        Route::delete('devices/{id}', [DeviceController::class, 'destroy']);
 
         Route::get('nutrition/targets/current', [NutritionController::class, 'current']);
         Route::get('nutrition/targets', [NutritionController::class, 'history']);
@@ -109,6 +114,7 @@ Route::prefix('v1')->group(function () {
         // VOICE-COACH-0 spike: throwaway route replaced by `{id}/session` in phase 1.
         Route::post('voice-calls/spike-session', [VoiceCallController::class, 'spikeSession']);
         Route::post('voice-calls/{id}/session', [VoiceCallController::class, 'session']);
+        Route::post('voice-calls/{id}/decline', [VoiceCallController::class, 'decline']);
 
         // Exercises
         Route::get('exercises', [ExerciseController::class, 'index']);
