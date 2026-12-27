@@ -17,6 +17,14 @@ return [
     // app can request a fresh URL instead of retrying an expired one.
     'signed_url_ttl_seconds' => (int) env('VOICE_COACH_SIGNED_URL_TTL', 900),
 
+    // --- Conversation overrides -------------------------------------------------
+    // ElevenLabs' Free plan does not allow overriding first_message; the agent's
+    // default first message should use {{user_name}} so the greeting is still
+    // personalised. Enable this on a paid plan to send the templates below.
+    'overrides' => [
+        'first_message' => (bool) env('VOICE_COACH_FIRST_MESSAGE_OVERRIDE', false),
+    ],
+
     // --- On-demand call policy --------------------------------------------------
     // Counted by the named `voice-calls` limiter in AppServiceProvider.
     'call_rate_limit_per_day' => (int) env('VOICE_COACH_CALLS_PER_DAY', 3),

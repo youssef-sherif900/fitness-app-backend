@@ -171,7 +171,7 @@ class VoiceCoachTest extends ApiTestCase
         $this->assertSame('ar', $session['overrides']['agent']['language']);
         $this->assertSame('voice-1', $session['overrides']['tts']['voiceId']);
         $this->assertStringContainsString('Alice', $session['overrides']['agent']['prompt']['prompt']);
-        $this->assertStringContainsString('Alice', $session['overrides']['agent']['firstMessage']);
+        $this->assertArrayNotHasKey('firstMessage', $session['overrides']['agent']);
         $this->assertStringNotContainsString('test-key', json_encode($session));
 
         $this->assertDatabaseHas('voice_calls', [
