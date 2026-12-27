@@ -119,6 +119,7 @@ fitness-backend/
 | [nutrition-system.md](nutrition-system.md) | Anything about calories, macros, foods, logs, weights, targets, adaptive changes |
 | [workout-system.md](workout-system.md) | Programs, exercises, sessions, sets, PRs, progression, suggestions |
 | [voice-coach.md](voice-coach.md) | Coach preferences, adherence/context, prompts and ElevenLabs sessions |
+| [postman/voice-coach.postman_collection.json](postman/voice-coach.postman_collection.json) | Importable Postman checks for the voice-coach endpoints |
 | [api-endpoints.md](api-endpoints.md) | The real endpoint list, payload rules, error/pagination conventions |
 | [prd-alignment.md](prd-alignment.md) | What the PRD asks for vs what exists, with requirement IDs |
 | [prd-addendum-v1.1.md](prd-addendum-v1.1.md) | Text to fold into the next PRD revision |

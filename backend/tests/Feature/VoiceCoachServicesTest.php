@@ -191,6 +191,19 @@ class VoiceCoachServicesTest extends ApiTestCase
         $this->assertStringContainsString('my job', $composed['dynamic_variables']['off_limits_topics']);
         $this->assertStringContainsString('Alice', $composed['overrides']['agent']['prompt']['prompt']);
         $this->assertStringContainsString('direct', strtolower($composed['overrides']['agent']['prompt']['prompt']));
+        $this->assertArrayNotHasKey('firstMessage', $composed['overrides']['agent']);
+        $this->assertSame('Alice', $composed['dynamic_variables']['user_name']);
+    }
+
+    public function test_prompt_composer_only_sends_first_message_override_when_enabled(): void
+    {
+        $user = $this->client(['name' => 'Alice', 'timezone' => 'UTC']);
+
+        $config = config('voice_coach');
+        $config['overrides']['first_message'] = true;
+
+        $composed = (new PromptComposer($config))->compose($user, ['adherence' => ['score' => 50]]);
+
         $this->assertStringContainsString('Alice', $composed['overrides']['agent']['firstMessage']);
     }
 }

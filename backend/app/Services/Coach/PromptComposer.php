@@ -62,10 +62,17 @@ class PromptComposer
         $overrides = [
             'agent' => [
                 'prompt' => ['prompt' => $systemPrompt],
-                'firstMessage' => $firstMessage,
                 'language' => $dialect['language'],
             ],
         ];
+
+        // ElevenLabs' Free plan rejects the first_message override at connect time
+        // ("Override for field 'first_message' is not allowed by config"). The agent's
+        // default first message uses the {{user_name}} dynamic variable instead, so the
+        // greeting is still personalised without sending this override.
+        if ($this->config['overrides']['first_message'] ?? false) {
+            $overrides['agent']['firstMessage'] = $firstMessage;
+        }
 
         // Only send a TTS override when a voice is configured; otherwise the agent's
         // own voice stays in place.

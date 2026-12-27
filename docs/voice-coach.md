@@ -366,6 +366,13 @@ values.
   minimal push payload, invalid-token cleanup, quiet hours, missed transition and
   decline authorization.
 
+### Postman collection
+
+[`postman/voice-coach.postman_collection.json`](postman/voice-coach.postman_collection.json)
+covers the preferences, call-now, session and history endpoints plus the main error
+paths. Import it into Postman, set the `baseUrl` and `token` collection variables, then
+run the folders in order; `callId` is saved automatically by **Call me now**.
+
 ## 9. Out of scope (later phases)
 
 - Native VoIP ringing (`voip_token` is stored but unused until phase 2b).
