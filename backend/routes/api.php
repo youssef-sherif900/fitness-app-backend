@@ -13,6 +13,8 @@ use App\Http\Controllers\Api\LogController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\NutritionController;
 use App\Http\Controllers\Api\SavedMealController;
+use App\Http\Controllers\Api\ElevenLabsToolController;
+use App\Http\Controllers\Api\ElevenLabsWebhookController;
 use App\Http\Controllers\Api\ExerciseController;
 use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\ProgressionController;
@@ -25,6 +27,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::get('health', HealthController::class);
+
+    // --- Public ElevenLabs webhooks and live server tools (VOICE-COACH-3) ---
+    // These routes are outside auth:sanctum: ElevenLabs authenticates the
+    // post-call webhook with an HMAC signature and tools with a shared secret.
+    Route::post('webhooks/elevenlabs/post-call', [ElevenLabsWebhookController::class, 'postCall']);
+    Route::post('webhooks/elevenlabs/tools/{tool}', ElevenLabsToolController::class);
 
     // --- Public auth endpoints (stricter rate limit) ---
     Route::prefix('auth')->middleware('throttle:auth')->group(function () {
@@ -113,7 +121,11 @@ Route::prefix('v1')->group(function () {
         Route::post('voice-calls/now', [VoiceCallController::class, 'storeNow'])->middleware('throttle:voice-calls');
         // VOICE-COACH-0 spike: throwaway route replaced by `{id}/session` in phase 1.
         Route::post('voice-calls/spike-session', [VoiceCallController::class, 'spikeSession']);
+        Route::get('voice-calls/{id}', [VoiceCallController::class, 'show']);
         Route::post('voice-calls/{id}/session', [VoiceCallController::class, 'session']);
+        // VOICE-COACH-3: bind the ElevenLabs conversation id as soon as the SDK connects,
+        // so live server tools can map the conversation to its owner before post-call.
+        Route::post('voice-calls/{id}/conversation', [VoiceCallController::class, 'bindConversation']);
         Route::post('voice-calls/{id}/decline', [VoiceCallController::class, 'decline']);
 
         // Exercises

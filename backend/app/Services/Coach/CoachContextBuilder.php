@@ -180,13 +180,29 @@ class CoachContextBuilder
                 'summary' => $lastCall->summary ? Str::limit((string) $lastCall->summary, $noteLimit) : null,
                 'promises' => $this->extractedList($lastCall->extracted, ['promises', 'promise'], $listLimit),
                 'excuses' => $this->extractedList($lastCall->extracted, ['excuses', 'excuse'], $listLimit),
+                'mood' => $this->extractedText($lastCall->extracted, ['mood'], 60),
+                'next_goal' => $this->extractedText($lastCall->extracted, ['next_goal', 'nextGoal', 'goal'], $noteLimit),
             ] : null,
         ];
     }
 
+    private function extractedText(?array $extracted, array $keys, int $limit): ?string
+    {
+        foreach ($keys as $key) {
+            $value = $extracted[$key] ?? null;
+            if (is_string($value) || is_numeric($value)) {
+                $text = trim((string) $value);
+
+                return $text !== '' ? Str::limit($text, max(1, $limit)) : null;
+            }
+        }
+
+        return null;
+    }
+
     /**
-     * Phase 1 only writes `extracted` in tests/other phases, but reading it here keeps
-     * the context builder ready for the post-call memory phase.
+     * Post-call memory is stored in `voice_calls.extracted` (phase 3); older tests
+     * may also seed it directly.
      */
     private function extractedList(?array $extracted, array $keys, int $limit): array
     {

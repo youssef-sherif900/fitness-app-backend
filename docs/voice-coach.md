@@ -4,7 +4,9 @@ Phase 1 lets a client configure an AI coach, press **Call me now**, and start a
 personalized ElevenLabs session built from their real profile, nutrition, training and
 body data. Phase 2 adds device registration, scheduled calls matched against the user's
 local `call_days`/`call_time`/`timezone`, and a push that opens the incoming-call screen.
-Post-call memory, safety review, quotas and native VoIP ringing (2b) are later phases.
+Phase 3 adds the ElevenLabs post-call webhook, live server tools, idempotent
+summary/transcript/memory ingestion and the call detail/bind endpoints. Safety policy
+review automation, quotas and native VoIP ringing (2b) are later phases.
 
 > Source of truth: `backend/routes/api.php`, `backend/routes/console.php`,
 > `backend/config/voice_coach.php`, `backend/app/Services/Coach/`,
@@ -12,6 +14,11 @@ Post-call memory, safety review, quotas and native VoIP ringing (2b) are later p
 > `backend/app/Jobs/MarkMissedCalls.php`,
 > `backend/app/Http/Controllers/Api/CoachPreferenceController.php`,
 > `backend/app/Http/Controllers/Api/DeviceController.php`,
+> `backend/app/Http/Controllers/Api/ElevenLabsWebhookController.php`,
+> `backend/app/Http/Controllers/Api/ElevenLabsToolController.php`,
+> `backend/app/Services/Coach/ElevenLabsWebhookVerifier.php`,
+> `backend/app/Services/Coach/PostCallProcessor.php`,
+> `backend/app/Services/Coach/VoiceCoachToolService.php`,
 > `backend/app/Http/Controllers/Api/VoiceCallController.php` and the
 > `2026_12_03_000001_voice_coach.php` / `2026_12_05_000001_voice_coach_phase_2.php`
 > migrations.
@@ -69,8 +76,10 @@ cross midnight. Any other `reminders` keys are preserved.
 
 ## 2. Endpoints
 
-All routes are inside the authenticated `auth:sanctum` + `ability:access` +
-`throttle:api` group.
+The app-facing routes are inside the authenticated `auth:sanctum` + `ability:access` +
+`throttle:api` group. The ElevenLabs post-call webhook and live server tools are public
+routes outside auth, authenticated by HMAC and a shared secret respectively (see the
+phase 3 section below).
 
 | Method | Path | Body / query | Result |
 |---|---|---|---|
@@ -79,6 +88,10 @@ All routes are inside the authenticated `auth:sanctum` + `ability:access` +
 | POST | `/devices` | `push_token`, `platform`, `token_type?`, `voip_token?`, `reminders?` | upsert by `(user, push_token)`; `201` new, `200` refresh |
 | DELETE | `/devices/{id}` | — | unregister; `404` if the device is not the caller's |
 | GET | `/voice-calls` | `per_page?` (1–100) | cursor-paginated history; **no transcript/context** |
+| GET | `/voice-calls/{id}` | — | owner-only detail: list fields plus `summary`, `transcript`, `extracted` (`promises`, `excuses`, `mood`, `next_goal`) and `safety_flag` |
+| POST | `/voice-calls/{id}/conversation` | `conversation_id` | links the live conversation; `scheduled`/`ringing` becomes `in_progress` |
+| POST | `/webhooks/elevenlabs/post-call` | ElevenLabs post-call payload | public + HMAC; idempotent ingestion keyed by `conversation_id` |
+| POST | `/webhooks/elevenlabs/tools/{tool}` | tool parameters + `conversation_id` | public + shared secret; `get_today_meals`, `get_last_workout`, `save_promise` |
 | POST | `/voice-calls/now` | — | `201` new scheduled call, or `200` the existing live call |
 | POST | `/voice-calls/spike-session` | — | **Phase 0 spike only**: `{signed_url, expires_at}`; no call row; replaced by `{id}/session` |
 | POST | `/voice-calls/{id}/session` | — | `200` ElevenLabs credentials + prompt overrides |
@@ -203,6 +216,78 @@ Owner-only. `scheduled` and `ringing` calls become `declined` with `ended_at=now
 other statuses return `409 CALL_NOT_AVAILABLE`. The scheduler's missed-call sweep is
 independent, so a call the user never answers becomes `missed`.
 
+### Phase 3: post-call processing, live tools and detail
+
+#### `POST /voice-calls/{id}/conversation`
+
+Owner-only and active-call only (`scheduled`, `ringing`, `in_progress`). Called by the
+app as soon as the React Native SDK connects so server tools can resolve the owning
+user before the post-call webhook arrives.
+
+- Idempotent when the same `conversation_id` is sent again.
+- `409 CALL_NOT_ACTIVE` for completed/missed/declined/failed calls.
+- `409 CONVERSATION_ALREADY_BOUND` when the call already has a different conversation id
+  or the conversation id is linked to another call.
+- Moves `scheduled`/`ringing` to `in_progress` and sets `started_at` when missing.
+
+#### `GET /voice-calls/{id}`
+
+Owner-only detail used by the summary screen. Returns the list fields plus `summary`,
+`transcript` (normalized speaker turns) and `extracted` with stable empty defaults
+(`promises: []`, `excuses: []`, `mood: null`, `next_goal: null`). Other users' calls
+return `404`.
+
+#### `POST /webhooks/elevenlabs/post-call`
+
+Public route verified before parsing the body:
+
+- `ElevenLabs-Signature: t=<unix>,v1=<hex>` where the HMAC-SHA256 is computed over
+  `<timestamp>.<raw body>` with `ELEVENLABS_WEBHOOK_SECRET`.
+- A raw 64-character hex HMAC of the body is also accepted for simple relays/tests.
+- Timestamps older/newer than `ELEVENLABS_WEBHOOK_TOLERANCE` seconds (default 300) are
+  rejected. Missing/invalid signature returns `401 INVALID_SIGNATURE`; an unset secret
+  returns `503 WEBHOOK_NOT_CONFIGURED`.
+
+`PostCallProcessor` normalizes both the documented `data` envelope and flatter legacy
+payloads:
+
+1. Requires `conversation_id` (`422 INVALID_WEBHOOK` otherwise).
+2. Finds the call by `el_conversation_id`; if unbound, it may use a trusted `call_id`
+   from the payload's dynamic variables/metadata only when the call has no conversation
+   yet. Unknown conversations return `404 CONVERSATION_NOT_FOUND`.
+3. Runs in a transaction with `lockForUpdate`, so at-least-once webhook deliveries update
+   the same row idempotently.
+4. Marks the call `completed`, stores `started_at`, `ended_at`, `duration_s`, `summary`,
+   normalized `transcript` (max 2000 turns, 4000 chars per turn), extracted memory
+   (`promises`, `excuses`, `mood`, `next_goal`) and sticky `safety_flag` (once true it
+   stays true across re-deliveries).
+5. Merges promises saved live through `save_promise` with the post-call extraction so a
+   model omission never erases a promise.
+6. Returns `id`, `status`, `conversation_id` and `ended_at`.
+
+#### `POST /webhooks/elevenlabs/tools/{tool}`
+
+Public route authenticated with the tools shared secret. Accepted carriers:
+`X-Coach-Tool-Secret` (preferred), `X-ElevenLabs-Tool-Secret`, `X-Webhook-Secret`,
+`Authorization: Bearer <secret>`, or `secret` in query/body for manual testing.
+`ELEVENLABS_TOOLS_SECRET` falls back to `ELEVENLABS_WEBHOOK_SECRET`; invalid or missing
+secrets return `401 INVALID_TOOL_SECRET` / `503 TOOLS_NOT_CONFIGURED`.
+
+Every tool requires `conversation_id` (payload or query parameter) and resolves the call
+and owning user from it; the request never supplies a user id.
+
+| Tool | Parameters | Returns |
+|---|---|---|
+| `get_today_meals` | — | today's food logs for the user's local date (`items`), macro `totals`, and the active `target` |
+| `get_last_workout` | — | last completed workout with date, duration and up to 15 exercises/12 sets each, or `workout: null` |
+| `save_promise` | `promise` (or `text`/`description`/`value`/`title`) | adds a non-empty promise (max 300 chars) to `extracted.promises`; only on `scheduled`/`ringing`/`in_progress` calls |
+
+Unknown tools return `404 UNKNOWN_TOOL`; missing `conversation_id` returns
+`422 INVALID_TOOL_REQUEST`.
+
+`CoachContextBuilder` includes the last completed call's `mood` and `next_goal` along
+with `summary`, `promises` and `excuses`, so the next call can follow up on them.
+
 ### Scheduled calls and push delivery
 
 `routes/console.php` runs `voice-calls:schedule` every five minutes
@@ -318,6 +403,8 @@ dialects, guardrails, adherence weights and context limits. Environment override
 ELEVENLABS_API_KEY=
 ELEVENLABS_AGENT_ID=
 ELEVENLABS_WEBHOOK_SECRET=
+ELEVENLABS_TOOLS_SECRET=
+ELEVENLABS_WEBHOOK_TOLERANCE=300
 ELEVENLABS_API_BASE=https://api.elevenlabs.io
 ELEVENLABS_VOICE_ID=
 VOICE_COACH_SIGNED_URL_TTL=900
@@ -343,15 +430,26 @@ values.
 
 | Status | Code | When |
 |---|---|---|
+| 401 | `INVALID_SIGNATURE` | missing, invalid or stale ElevenLabs webhook signature |
+| 401 | `INVALID_TOOL_SECRET` | missing or invalid server-tool secret |
 | 404 | `not_found` | call id does not belong to the user |
+| 404 | `CONVERSATION_NOT_FOUND` | webhook/tool conversation id has no linked call |
+| 404 | `UNKNOWN_TOOL` | unsupported live server tool |
+| 409 | `CALL_NOT_ACTIVE` | bind/promise on a call that is no longer active |
+| 409 | `CONVERSATION_ALREADY_BOUND` | call/conversation already linked to a different id |
 | 409 | `COACH_DISABLED` | call attempted while the coach is disabled |
 | 409 | `ROAST_CONSENT_REQUIRED` | intensity above 0 without consent (or revoked at call time) |
 | 409 | `CALL_NOT_AVAILABLE` | call is already completed/missed/failed |
 | 422 | `ROAST_CONSENT_REQUIRED` | preferences update tries to enable roasting without consent |
 | 422 | `validation_failed` | invalid persona/dialect/timezone/call days/time |
+| 422 | `INVALID_WEBHOOK` | webhook body is not JSON or lacks `conversation_id` |
+| 422 | `INVALID_TOOL_REQUEST` | tool call lacks `conversation_id` |
+| 422 | `INVALID_TOOL_ARGUMENTS` | `save_promise` called without a promise |
 | 429 | `rate_limited` | daily "call me now" cap reached |
 | 502 | `ELEVENLABS_UNAVAILABLE` | provider error or malformed provider response |
 | 503 | `VOICE_COACH_NOT_CONFIGURED` | API key or agent id missing |
+| 503 | `WEBHOOK_NOT_CONFIGURED` | `ELEVENLABS_WEBHOOK_SECRET` is not set |
+| 503 | `TOOLS_NOT_CONFIGURED` | tools secret is not set |
 
 ## 8. Tests
 
@@ -365,6 +463,10 @@ values.
   matching across timezones and DST, scheduler due-slot filtering, idempotent reruns,
   minimal push payload, invalid-token cleanup, quiet hours, missed transition and
   decline authorization.
+- `backend/tests/Feature/VoiceCoachPhase3Test.php` — webhook signature rejection/stale
+  timestamps, idempotent ingestion, safety flag and dynamic `call_id` binding, next-call
+  context promises/excuses/mood/next_goal, tool auth/scoping/`save_promise`, detail
+  owner-only and conversation bind guards (6 tests, 105 assertions).
 
 ### Postman collection
 
@@ -376,6 +478,6 @@ run the folders in order; `callId` is saved automatically by **Call me now**.
 ## 9. Out of scope (later phases)
 
 - Native VoIP ringing (`voip_token` is stored but unused until phase 2b).
-- Post-call summary/transcript ingestion and memory (phase 3).
-- Safety policy review and `safety_flag` automation (phase 4).
+- Safety policy review automation (phase 4); the webhook `safety_flag` is persisted and
+  surfaced in the app, but policy decisions are manual for now.
 - Quotas/billing (phase 5).

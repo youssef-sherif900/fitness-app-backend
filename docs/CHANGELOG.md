@@ -12,6 +12,16 @@ Format: date · branch · change. Behaviour changes must also update
 
 ### Behaviour
 
+- **2026-12-31 · `feat/voice-coach-phase-3`** — Implemented VOICE-COACH-3 post-call
+  processing and live server tools: `POST /webhooks/elevenlabs/post-call` (HMAC
+  signature/timestamp verification, idempotent transcript/summary/memory ingestion,
+  sticky `safety_flag`, dynamic `call_id` binding), `POST /webhooks/elevenlabs/tools/{tool}`
+  (`get_today_meals`, `get_last_workout`, `save_promise` scoped by conversation),
+  `GET /voice-calls/{id}` detail and `POST /voice-calls/{id}/conversation` binding;
+  `CoachContextBuilder` now carries the last call's `mood` and `next_goal`.
+  Added `ELEVENLABS_TOOLS_SECRET` and `ELEVENLABS_WEBHOOK_TOLERANCE`, updated
+  [voice-coach.md](voice-coach.md) and [api-endpoints.md](api-endpoints.md), and added
+  `VoiceCoachPhase3Test` (6 tests, 105 assertions).
 - **2026-12-05 · `feat/voice-coach-phase-2`** — Implemented VOICE-COACH-2 scheduled
   calls and push delivery: `devices` token type/VoIP token/unique token index,
   `voice_calls.slot_key`, `POST /devices`, `DELETE /devices/{id}`,
