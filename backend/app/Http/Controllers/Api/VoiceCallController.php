@@ -59,6 +59,60 @@ class VoiceCallController extends Controller
         return ApiResponse::page($page->through(fn (VoiceCall $call) => $this->presentList($call)));
     }
 
+    /** VOICE-COACH-3: full call detail for the history summary screen. */
+    public function show(Request $request, string $id): JsonResponse
+    {
+        $call = VoiceCall::where('user_id', $request->user()->id)->findOrFail($id);
+
+        return ApiResponse::one($this->presentDetail($call));
+    }
+
+    /**
+     * VOICE-COACH-3: the app binds the ElevenLabs conversation id as soon as the
+     * SDK connects, so server tools can map the conversation to its owner before
+     * the post-call webhook arrives.
+     */
+    public function bindConversation(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate([
+            'conversation_id' => ['required', 'string', 'max:128'],
+        ]);
+        $conversationId = trim($data['conversation_id']);
+
+        $call = VoiceCall::where('user_id', $request->user()->id)->findOrFail($id);
+
+        if (! in_array($call->status, ['scheduled', 'ringing', 'in_progress'], true)) {
+            throw new ApiException('CALL_NOT_ACTIVE', 'This call is no longer active.', 409);
+        }
+
+        if ($call->el_conversation_id !== null && $call->el_conversation_id !== $conversationId) {
+            throw new ApiException(
+                'CONVERSATION_ALREADY_BOUND',
+                'This call is already linked to a different conversation.',
+                409,
+            );
+        }
+
+        $claimed = VoiceCall::where('el_conversation_id', $conversationId)
+            ->where('id', '!=', $call->id)
+            ->exists();
+        if ($claimed) {
+            throw new ApiException(
+                'CONVERSATION_ALREADY_BOUND',
+                'This conversation is already linked to another call.',
+                409,
+            );
+        }
+
+        $call->forceFill([
+            'el_conversation_id' => $conversationId,
+            'status' => $call->status === 'scheduled' || $call->status === 'ringing' ? 'in_progress' : $call->status,
+            'started_at' => $call->started_at ?: now(),
+        ])->save();
+
+        return ApiResponse::one($this->present($call));
+    }
+
     /**
      * "Call me now". Reuses a live call so a double tap cannot create two sessions,
      * then snapshots adherence and context for the agent.
@@ -198,6 +252,22 @@ class VoiceCallController extends Controller
             'roast_level' => $call->roast_level,
             'safety_flag' => (bool) $call->safety_flag,
             'created_at' => $call->created_at?->toIso8601String(),
+        ];
+    }
+
+    /** VOICE-COACH-3 detail shape: list fields plus summary, transcript, and memory. */
+    private function presentDetail(VoiceCall $call): array
+    {
+        $extracted = is_array($call->extracted) ? $call->extracted : [];
+
+        return $this->presentList($call) + [
+            'transcript' => is_array($call->transcript) ? $call->transcript : [],
+            'extracted' => [
+                'promises' => is_array($extracted['promises'] ?? null) ? array_values($extracted['promises']) : [],
+                'excuses' => is_array($extracted['excuses'] ?? null) ? array_values($extracted['excuses']) : [],
+                'mood' => is_string($extracted['mood'] ?? null) ? $extracted['mood'] : null,
+                'next_goal' => is_string($extracted['next_goal'] ?? null) ? $extracted['next_goal'] : null,
+            ],
         ];
     }
 

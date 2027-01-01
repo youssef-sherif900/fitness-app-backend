@@ -57,17 +57,59 @@ Run only the voice tests (the full suite currently fails while loading
 docker compose -p fitness -f docker-compose.yml -f C:\Users\CompuFast\AppData\Local\Temp\opencode\voice-backend.override.yml --profile test run --rm --no-deps tests php artisan test tests/Feature/VoiceCoachTest.php tests/Feature/VoiceCoachServicesTest.php
 ```
 
-## Current state (2026-12-28)
+## Current state (2026-12-31)
 
-- Repository working tree is on `main` after PR #15 merged; `main` includes the
-  `first_message` fix (`63f485e`), Postman collection docs, and this `CLAUDE.md`.
-- `origin/main` before the PR #15 merge was `e8a10f4` (includes merged phase 0,
-  phase 1, and phase 2 PR #17).
+- Repository working tree is on `feat/voice-coach-phase-3` (branched from `main`
+  at `138ad0a`) for VOICE-COACH-3 post-call processing and server tools.
+- `main` includes the `first_message` fix (`63f485e`), Postman collection docs,
+  phase 0/1/2 voice work, and this `CLAUDE.md`; `origin/main` before PR #15 was
+  `e8a10f4`.
 - Local `sync/voice-coach-phase-1` and the temp voice worktree
-  `feat/voice-coach-phase-1` remain available; the worktree is still what the
-  temporary Compose override bind-mounts for serving.
+  `feat/voice-coach-phase-1` remain available; the temp worktree is still what
+  the temporary Compose override bind-mounts for active serving (phase 1 code
+  until the phase 3 branch is merged/deployed).
 
 ## Change log
+
+### 2026-12-31 - VOICE-COACH-3 post-call processing and server tools
+
+- Branch `feat/voice-coach-phase-3` created from `main` (`138ad0a`).
+- Added public ElevenLabs endpoints in `backend/routes/api.php`:
+  `POST /api/v1/webhooks/elevenlabs/post-call` and
+  `POST /api/v1/webhooks/elevenlabs/tools/{tool}` (outside `auth:sanctum`;
+  webhook uses HMAC signature + timestamp tolerance, tools use shared secret).
+- Added authenticated `GET /api/v1/voice-calls/{id}` (owner-only detail with
+  `summary`, `transcript`, `extracted`, `safety_flag`) and
+  `POST /api/v1/voice-calls/{id}/conversation` (bind live conversation id,
+  `scheduled`/`ringing` -> `in_progress`).
+- Files: `backend/app/Http/Controllers/Api/ElevenLabsWebhookController.php`,
+  `backend/app/Http/Controllers/Api/ElevenLabsToolController.php`,
+  `backend/app/Http/Controllers/Api/VoiceCallController.php`,
+  `backend/app/Services/Coach/ElevenLabsWebhookVerifier.php`,
+  `backend/app/Services/Coach/PostCallProcessor.php`,
+  `backend/app/Services/Coach/VoiceCoachToolService.php`,
+  `backend/app/Services/Coach/CoachContextBuilder.php`,
+  `backend/app/Providers/AppServiceProvider.php`, `backend/config/voice_coach.php`,
+  `.env.example`, `backend/routes/api.php`,
+  `backend/tests/Feature/VoiceCoachPhase3Test.php`,
+  `docs/voice-coach.md`, `docs/api-endpoints.md`, `docs/CHANGELOG.md`.
+- New env variable names only (no values recorded here):
+  `ELEVENLABS_WEBHOOK_SECRET`, `ELEVENLABS_TOOLS_SECRET` (falls back to webhook
+  secret), `ELEVENLABS_WEBHOOK_TOLERANCE` (default 300s).
+- Behaviour: idempotent transaction/lock post-call ingestion keyed by
+  `conversation_id` (stores transcript/summary/memory, sticky `safety_flag`,
+  merges live `save_promise`), tools resolve the user only through the bound
+  conversation, and `CoachContextBuilder` carries the last call's `mood` and
+  `next_goal` into the next call.
+- Verification: `VoiceCoachPhase3Test` passed (6 tests, 105 assertions); combined
+  voice test run (`VoiceCoachTest`, `VoiceCoachServicesTest`,
+  `VoiceCoachPhase2Test`, `VoiceCoachPhase3Test`) passed (25 tests, 258
+  assertions) using the base-repo test override
+  `C:\Users\CompuFast\AppData\Local\Temp\opencode\voice-tests-base.override.yml`.
+- Next: add `ELEVENLABS_WEBHOOK_SECRET` / `ELEVENLABS_TOOLS_SECRET` to ignored
+  `.env` and the ElevenLabs dashboard, then exercise the live webhook/tools after
+  deploying this branch; update the active temp worktree when phase 3 should be
+  served locally.
 
 ### 2026-12-28 - pushed CLAUDE.md and merged PR #15
 

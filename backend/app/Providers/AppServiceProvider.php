@@ -8,6 +8,7 @@ use App\Services\Coach\AdherenceCalculator;
 use App\Services\Coach\CallSlotCalculator;
 use App\Services\Coach\CoachContextBuilder;
 use App\Services\Coach\ElevenLabsClient;
+use App\Services\Coach\ElevenLabsWebhookVerifier;
 use App\Services\Coach\PromptComposer;
 use App\Services\Coach\PushSender;
 use App\Services\Nutrition\AdaptiveTargetService;
@@ -53,6 +54,11 @@ class AppServiceProvider extends ServiceProvider
             (int) config('voice_coach.schedule.window_minutes', 10),
         ));
         $this->app->singleton(PushSender::class, fn () => new PushSender(config('voice_coach.push', [])));
+        $this->app->singleton(ElevenLabsWebhookVerifier::class, fn () => new ElevenLabsWebhookVerifier(
+            config('voice_coach.webhook_secret'),
+            config('voice_coach.tools_secret'),
+            (int) config('voice_coach.webhook_tolerance_seconds', 300),
+        ));
     }
 
     public function boot(): void
